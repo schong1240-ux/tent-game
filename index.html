@@ -145,9 +145,11 @@
   }
   .icon-btn:active{transform:translateY(3px) scale(.96);}
   .icon-btn svg{width:26px;height:26px;}
-  #musicBtn .waves{display:block;} #musicBtn .cross{display:none;}
-  #musicBtn.muted .waves{display:none;} #musicBtn.muted .cross{display:block;}
-  #musicBtn.muted{color:#a89a86;}
+  .music-btn .waves{display:block;} .music-btn .cross{display:none;}
+  .music-btn.muted .waves{display:none;} .music-btn.muted .cross{display:block;}
+  .music-btn.muted{color:#a89a86;}
+  /* music on/off sits at the top of every screen */
+  .intro-music{position:absolute; top:max(12px,env(safe-area-inset-top,0px)); right:12px; z-index:5;}
   .star-total{
     flex:0 0 auto; display:flex; align-items:center; gap:5px; background:var(--panel);
     border-radius:999px; padding:9px 15px; font-family:"Jua",sans-serif; font-size:18px;
@@ -407,7 +409,8 @@
 
   @media (max-width:560px){
     .topbar{gap:5px;}
-    .topbar .icon-btn{width:40px;height:40px;flex-basis:40px;border-radius:13px;font-size:20px;}
+    .topbar .icon-btn,.select-head .icon-btn{width:40px;height:40px;flex-basis:40px;border-radius:13px;font-size:20px;}
+    .select-head{gap:6px;}
     .top-btns{gap:5px;}
     .stage-pill{font-size:15px;padding:6px 10px;}
     .progress{font-size:16px;padding:4px 10px 4px 7px;gap:5px;}
@@ -445,6 +448,15 @@
 
 <!-- ===== intro ===== -->
 <main class="screen active" id="introScreen">
+  <button class="icon-btn music-btn intro-music" aria-label="음악 끄기" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/>
+          <g class="waves" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M15 9.2a4 4 0 0 1 0 5.6"/><path d="M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>
+          </g>
+          <g class="cross" stroke="#d9534a" stroke-width="2.4" stroke-linecap="round">
+            <path d="M15.5 9.5l5 5"/><path d="M20.5 9.5l-5 5"/>
+          </g>
+        </svg></button>
   <h1 class="game-title">텐트<span id="titleTent"></span><span class="accent">치기</span></h1>
   <p class="subtitle">엄마·아빠·아이와 함께 텐트를 쳐요!</p>
 
@@ -504,6 +516,15 @@
     </button>
     <h2 class="select-title">스테이지 지도</h2>
     <div class="star-total" aria-label="모은 별"><span class="star">★</span><span id="starTotal">0 / 60</span></div>
+    <button class="icon-btn music-btn" aria-label="음악 끄기" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/>
+          <g class="waves" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M15 9.2a4 4 0 0 1 0 5.6"/><path d="M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>
+          </g>
+          <g class="cross" stroke="#d9534a" stroke-width="2.4" stroke-linecap="round">
+            <path d="M15.5 9.5l5 5"/><path d="M20.5 9.5l-5 5"/>
+          </g>
+        </svg></button>
   </div>
   <div class="diff-tabs" role="group" aria-label="난이도 고르기">
     <button data-diff="easy" class="active"><b>쉬움</b><span>6×6 → 9×9</span></button>
@@ -533,7 +554,7 @@
     </div>
     <div class="top-btns">
       <button class="icon-btn" id="helpBtn" aria-label="게임 방법 보기">?</button>
-      <button class="icon-btn" id="musicBtn" aria-label="음악 끄기">
+      <button class="icon-btn music-btn" aria-label="음악 끄기" aria-pressed="true">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/>
           <g class="waves" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -1383,7 +1404,7 @@
   /* ---------- music & sound (WebAudio, multi-instrument) ---------- */
   var audioCtx=null, masterGain=null, musicGain=null, sfxGain=null, noiseBuf=null;
   var musicOn=true, musicStarted=false, schedTimer=null, nextStepTime=0, stepIndex=0;
-  var musicBtn=document.getElementById("musicBtn");
+  var musicBtns=document.querySelectorAll(".music-btn");
 
   function ensureAudio(){
     if(audioCtx) { if(audioCtx.state==="suspended") audioCtx.resume(); return true; }
@@ -1583,12 +1604,20 @@
     [60,64,67,72].forEach(function(m){ tone(midiHz(m),t+0.56,0.9,"triangle",0.12,sfxGain); });
     shaker(t+0.56,0.06);
   }
-  musicBtn.addEventListener("click",function(){
-    musicOn=!musicOn;
-    musicBtn.classList.toggle("muted",!musicOn);
-    musicBtn.setAttribute("aria-label",musicOn?"음악 끄기":"음악 켜기");
-    if(musicOn){ startMusic(); }
-    else stopMusic();
+  function syncMusicBtns(){
+    musicBtns.forEach(function(btn){
+      btn.classList.toggle("muted",!musicOn);
+      btn.setAttribute("aria-label",musicOn?"음악 끄기":"음악 켜기");
+      btn.setAttribute("aria-pressed",musicOn?"true":"false");
+    });
+  }
+  musicBtns.forEach(function(btn){
+    btn.addEventListener("click",function(){
+      musicOn=!musicOn;
+      syncMusicBtns();
+      if(musicOn){ startMusic(); }
+      else stopMusic();
+    });
   });
   document.addEventListener("pointerdown",function(){ startMusic(); },{passive:true});
 
