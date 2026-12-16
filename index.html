@@ -788,12 +788,6 @@
     <p class="status" id="status" aria-live="polite">빈 칸을 눌러 텐트를 쳐 보세요!</p>
   </div>
 
-  <div class="legend" aria-hidden="true">
-    <span>칸을 누르면</span><span id="legendTent"></span><span>텐트</span>
-    <span class="arrow">→</span><span id="legendGrass"></span><span>잔디 표시</span>
-    <span class="arrow">→</span><span>빈 칸</span>
-  </div>
-
   <div class="actions">
     <button class="act-btn primary" id="newBtn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
@@ -1221,8 +1215,6 @@
   document.getElementById("titleTent").innerHTML=tentSVG(false);
   document.getElementById("startTent").innerHTML=tentSVG(false);
   document.getElementById("progressIcon").innerHTML=tentSVG(true);
-  document.getElementById("legendTent").innerHTML=tentSVG(true);
-  document.getElementById("legendGrass").innerHTML=grassSVG();
   document.getElementById("overTent").innerHTML=tentSVG(true);
   document.querySelectorAll("[data-demo]").forEach(function(el){
     var kind=el.getAttribute("data-demo");
