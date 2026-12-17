@@ -908,7 +908,7 @@
     </div>
     <div class="rule">
       <div class="demo"><div class="mini"><span style="font-size:21px;color:#d9534a;line-height:1">♥♥♥</span></div></div>
-      <div><b>잘못 치면 텐트가 무너져요</b><span>잘못된 자리에 텐트를 치면 텐트가 와르르 무너지고 기회 하트가 1개 줄어요. 무너지기 전에 바로 지우면 괜찮아요. 하트 5개를 다 쓰면 텐트를 접고 다시 도전해요.</span></div>
+      <div><b>잘못 치면 텐트가 무너져요</b><span>잘못된 자리에 텐트를 치면 텐트가 와르르 무너지고 기회 하트가 1개 줄어요. 무너지기 전에 바로 지우면 괜찮아요. 하트 3개를 다 쓰면 텐트를 접고 다시 도전해요.</span></div>
     </div>
     <button class="big-btn" id="helpClose">알겠어요, 시작!</button>
   </div>
@@ -1396,7 +1396,7 @@
   var hintsLeft=3, hintsUsed=0, mistakes=0;
   var startedAt=0, timerId=null, finished=false;
   /* chances + time limit */
-  var MAX_HEARTS=5, hearts=MAX_HEARTS;
+  var MAX_HEARTS=3, hearts=MAX_HEARTS;
   var limitSec=120, bonusSec=70, gameOver=false;
   var gameId=0, pendingPenalty={}, placementSeq=0;
   var collapsing={};   // key -> true while a wrong tent crumbles
