@@ -593,7 +593,7 @@
   @keyframes starPop{from{transform:scale(0) rotate(-40deg);}to{transform:scale(1) rotate(0);}}
   /* completion card shows just this stage's score, time, and mistakes */
   .win-stats{display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin:6px 0 10px;}
-  .win-score,.win-time,.win-mistakes{
+  .win-score,.win-time,.win-mistakes,.win-hint{
     display:inline-block; padding:6px 20px 7px; border-radius:999px;
     font-family:"Jua",sans-serif; font-size:21px;
   }
@@ -608,6 +608,10 @@
   .win-mistakes{
     background:rgba(217,83,74,.12); color:#b03a33;
     box-shadow:inset 0 0 0 2px rgba(217,83,74,.35);
+  }
+  .win-hint{
+    background:rgba(242,179,61,.18); color:#8a5a00;
+    box-shadow:inset 0 0 0 2px rgba(242,179,61,.55);
   }
   /* ranking: cumulative total, per-difficulty totals, best stages */
   .rank-total{font-family:"Jua",sans-serif; font-size:34px; color:var(--orange-deep); line-height:1.15;}
@@ -910,6 +914,10 @@
       <div class="demo"><div class="mini"><span style="font-size:21px;color:#d9534a;line-height:1">♥♥♥</span></div></div>
       <div><b>잘못 치면 텐트가 무너져요</b><span>잘못된 자리에 텐트를 치면 텐트가 와르르 무너지고 기회 하트가 1개 줄어요. 무너지기 전에 바로 지우면 괜찮아요. 하트 3개를 다 쓰면 텐트를 접고 다시 도전해요.</span></div>
     </div>
+    <div class="rule">
+      <div class="demo"><div class="mini"><span class="bignum" style="color:#c98a12">?</span></div></div>
+      <div><b>힌트는 아껴 쓰세요</b><span>힌트는 처음 3개로 시작해요. 새 판이 시작돼도 쓴 만큼 다시 채워지지 않고, 한 판을 깨면 1개가 늘어나요. 최대 3개까지만 모을 수 있어요.</span></div>
+    </div>
     <button class="big-btn" id="helpClose">알겠어요, 시작!</button>
   </div>
 </div>
@@ -981,6 +989,7 @@
       <span class="win-score" id="winScore">★ 0점</span>
       <span class="win-time" id="winTime">⏱ 0:00</span>
       <span class="win-mistakes" id="winMistakes">틀린 횟수 0번</span>
+      <span class="win-hint" id="winHint" style="display:none">힌트 +1</span>
     </div>
     <div class="win-actions">
       <button class="big-btn" id="nextBtn">다음 판</button>
@@ -1393,7 +1402,17 @@
   var size=6, puzzle=null;
   var marks={};        // key -> "tent" | "grass"
   var hinted={};       // key -> true (locked hint tents)
-  var hintsLeft=3, hintsUsed=0, mistakes=0;
+  /* hints are a wallet, not a per-stage allowance: start with 3,
+     spending is permanent, clearing a stage earns 1 back, cap 3.
+     hintsBaseline is the count last known in storage, so a save
+     from this tab applies only this tab's change (see saveProgress). */
+  var MAX_HINTS=3;
+  var hintsLeft=MAX_HINTS, hintsBaseline=MAX_HINTS, hintsUsed=0, mistakes=0;
+  function updateHintUI(){
+    hintBadge.textContent=hintsLeft;
+    hintBtn.disabled=hintsLeft<=0;
+    hintBtn.setAttribute("aria-label","힌트, 남은 개수 "+hintsLeft+"개");
+  }
   var startedAt=0, timerId=null, finished=false;
   /* chances + time limit */
   var MAX_HEARTS=3, hearts=MAX_HEARTS;
@@ -1492,17 +1511,31 @@
       var data=JSON.parse(text);
       if(!data||typeof data!=="object") return null;
       return {progress:sanitizeProgress(data.progress),
+              /* saves from before the hint wallet have no count:
+                 those players simply start again from 3 */
+              hints:(typeof data.hints==="number"&&isFinite(data.hints))
+                ?cleanCount(data.hints,0,MAX_HINTS):null,
               lastDiff:DIFFS[data.lastDiff]?data.lastDiff:null};
     }catch(e){ return null; }
   }
   function saveProgress(lastDiff){
     try{
       var saved=readSaved();
-      if(saved) mergeProgress(progress,saved.progress);
+      if(saved){
+        mergeProgress(progress,saved.progress);
+        /* apply only this tab's hint change to the stored wallet,
+           so another open copy spending or earning a hint is never
+           undone by a stale count here */
+        var stored=(saved.hints===null?hintsBaseline:saved.hints);
+        hintsLeft=cleanCount(stored+(hintsLeft-hintsBaseline),0,MAX_HINTS);
+      }
+      hintsBaseline=hintsLeft;
       window.localStorage.setItem(SAVE_KEY,JSON.stringify({
-        v:1,lastDiff:DIFFS[lastDiff]?lastDiff:tabDiff,progress:progress
+        v:1,lastDiff:DIFFS[lastDiff]?lastDiff:tabDiff,
+        hints:hintsLeft,progress:progress
       }));
     }catch(e){ /* storage full or blocked: keep playing this session */ }
+    updateHintUI();
   }
   var progress=freshProgress();
   var savedTabDiff=null;
@@ -1510,7 +1543,10 @@
   if(savedAtStart){
     progress=savedAtStart.progress;
     savedTabDiff=savedAtStart.lastDiff;
+    if(savedAtStart.hints!==null)
+      hintsLeft=hintsBaseline=savedAtStart.hints;
   }
+  updateHintUI();
   /* ----- score & ranking -----
      A stage is worth more on harder difficulties and later stages.
      The live score starts at that maximum and falls as time passes;
@@ -1843,7 +1879,8 @@
         if(made&&Core.verifyPuzzle(made)) puzzle=made;
       }
     }
-    marks={}; hinted={}; hintsLeft=3; hintsUsed=0; mistakes=0; finished=false;
+    /* a new stage never refills hints: hintsLeft carries over as-is */
+    marks={}; hinted={}; hintsUsed=0; mistakes=0; finished=false;
     gameOver=false; hearts=MAX_HEARTS; pendingPenalty={}; collapsing={}; gameId++;
     pausedAt=0; pausedTotal=0; lastTickSec=-1;
     limitSec=limitFor(curDiff,curStage);
@@ -1851,8 +1888,7 @@
     startedAt=Date.now();
     document.getElementById("stagePill").textContent=
       DIFFS[curDiff].label+" "+(curStage+1)+"단계";
-    hintBadge.textContent=hintsLeft;
-    hintBtn.disabled=false;
+    updateHintUI();
     stopFireworks();
     clearTimeout(winTimer); clearTimeout(overTimer);
     document.getElementById("winOverlay").classList.remove("open");
@@ -2039,9 +2075,16 @@
     document.getElementById("winMistakes").textContent="틀린 횟수 "+mistakes+"번";
     var hasNext=curStage+1<STAGES;
     if(hasNext&&p.unlocked<curStage+2) p.unlocked=curStage+2;
+    /* clearing a stage earns one hint back, never above the cap;
+       finished is already true, so this can only run once per clear */
+    var hintGained=hintsLeft<MAX_HINTS;
+    if(hintGained) hintsLeft++;
     /* save right away, before the celebration card: a refresh or a
        closed tab from here on must keep this clear and its score */
     saveProgress(curDiff);
+    var winHint=document.getElementById("winHint");
+    winHint.textContent="힌트 +1 · "+hintsLeft+"/"+MAX_HINTS;
+    winHint.style.display=hintGained?"":"none";
     updateScoreUI();
     var starHtml="";
     for(var s=0;s<3;s++) starHtml+='<span class="'+(s<stars?"on":"")+'">★</span>';
@@ -2104,6 +2147,10 @@
     var saved=readSaved();
     if(!saved) return;
     mergeProgress(progress,saved.progress);
+    if(saved.hints!==null){
+      hintsLeft=hintsBaseline=saved.hints;
+      updateHintUI();
+    }
     renderStageGrid(); updateScoreUI();
   });
   document.getElementById("clearBtn").addEventListener("click",function(){
@@ -2138,8 +2185,9 @@
     var k=missing[Math.floor(Math.random()*missing.length)];
     marks[k]="tent"; hinted[k]=true;
     hintsLeft--; hintsUsed++;
-    hintBadge.textContent=hintsLeft;
-    hintBtn.disabled=hintsLeft<=0;
+    /* save the spend at once: closing or refreshing must not
+       bring the hint back */
+    saveProgress(curDiff);
     playSfx("hint");
     var cell=cellEls[k];
     update(k);
