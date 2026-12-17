@@ -1429,13 +1429,88 @@
     vhard:makeDiff("아주 어려움",10,{10:19,11:24,12:29,13:34},true,4)
   };
   var DIFF_ORDER=["veasy","easy","mid","hard","vhard"];
-  var progress={
-    veasy:{unlocked:1,stars:{},scores:{}},
-    easy:{unlocked:1,stars:{},scores:{}},
-    mid:{unlocked:1,stars:{},scores:{}},
-    hard:{unlocked:1,stars:{},scores:{}},
-    vhard:{unlocked:1,stars:{},scores:{}}
-  };
+  /* ----- saved progress -----
+     Cleared stages, stars, and best scores (the cumulative score is
+     their sum) are kept on this device, so closing or refreshing the
+     game resumes from the stage map instead of starting over. The
+     key is namespaced because other games share this origin. Every
+     access is guarded: if storage is unavailable or the saved data
+     is damaged, the game simply plays with session-only progress. */
+  var SAVE_KEY="tentGame.progress.v1";
+  function freshProgress(){
+    var p={};
+    DIFF_ORDER.forEach(function(d){ p[d]={unlocked:1,stars:{},scores:{}}; });
+    return p;
+  }
+  function cleanCount(v,min,max){
+    v=Math.floor(Number(v));
+    return isFinite(v)?Math.max(min,Math.min(max,v)):min;
+  }
+  function sanitizeProgress(raw){
+    var p=freshProgress();
+    if(!raw||typeof raw!=="object") return p;
+    DIFF_ORDER.forEach(function(d){
+      var src=raw[d];
+      if(!src||typeof src!=="object") return;
+      p[d].unlocked=cleanCount(src.unlocked,1,STAGES);
+      [["stars",3],["scores",9999999]].forEach(function(pair){
+        var bag=src[pair[0]];
+        if(!bag||typeof bag!=="object") return;
+        Object.keys(bag).forEach(function(s){
+          var stage=Math.floor(Number(s));
+          if(!(stage>=0&&stage<STAGES)) return;
+          var value=cleanCount(bag[s],0,pair[1]);
+          if(value>0){
+            p[d][pair[0]][stage]=value;
+            /* a cleared stage always leaves the next one open */
+            if(p[d].unlocked<Math.min(STAGES,stage+2))
+              p[d].unlocked=Math.min(STAGES,stage+2);
+          }
+        });
+      });
+    });
+    return p;
+  }
+  /* keep the better of two progress records, stage by stage, so two
+     open copies of the game can never erase each other's clears */
+  function mergeProgress(target,source){
+    DIFF_ORDER.forEach(function(d){
+      target[d].unlocked=Math.max(target[d].unlocked,source[d].unlocked);
+      ["stars","scores"].forEach(function(kind){
+        Object.keys(source[d][kind]).forEach(function(s){
+          if(source[d][kind][s]>(target[d][kind][s]||0))
+            target[d][kind][s]=source[d][kind][s];
+        });
+      });
+    });
+    return target;
+  }
+  function readSaved(){
+    try{
+      var text=window.localStorage.getItem(SAVE_KEY);
+      if(!text) return null;
+      var data=JSON.parse(text);
+      if(!data||typeof data!=="object") return null;
+      return {progress:sanitizeProgress(data.progress),
+              lastDiff:DIFFS[data.lastDiff]?data.lastDiff:null};
+    }catch(e){ return null; }
+  }
+  function saveProgress(lastDiff){
+    try{
+      var saved=readSaved();
+      if(saved) mergeProgress(progress,saved.progress);
+      window.localStorage.setItem(SAVE_KEY,JSON.stringify({
+        v:1,lastDiff:DIFFS[lastDiff]?lastDiff:tabDiff,progress:progress
+      }));
+    }catch(e){ /* storage full or blocked: keep playing this session */ }
+  }
+  var progress=freshProgress();
+  var savedTabDiff=null;
+  var savedAtStart=readSaved();
+  if(savedAtStart){
+    progress=savedAtStart.progress;
+    savedTabDiff=savedAtStart.lastDiff;
+  }
   /* ----- score & ranking -----
      A stage is worth more on harder difficulties and later stages.
      The live score starts at that maximum and falls as time passes;
@@ -1489,9 +1564,11 @@
       +'<span class="rank-stars">'+stars+'</span>'
       +'<span class="rank-score">'+fmtScore(row.score)+'점</span></div>';
   }
-  var tabDiff="veasy", curDiff="veasy", curStage=0;
+  /* resume on the difficulty last played, not always 아주 쉬움 */
+  var tabDiff=savedTabDiff||"veasy", curDiff=tabDiff, curStage=0;
   function openMap(diff){
     tabDiff=diff;
+    saveProgress(diff);
     renderStageGrid(); showScreen("selectScreen");
   }
 
@@ -1962,6 +2039,10 @@
     document.getElementById("winMistakes").textContent="틀린 횟수 "+mistakes+"번";
     var hasNext=curStage+1<STAGES;
     if(hasNext&&p.unlocked<curStage+2) p.unlocked=curStage+2;
+    /* save right away, before the celebration card: a refresh or a
+       closed tab from here on must keep this clear and its score */
+    saveProgress(curDiff);
+    updateScoreUI();
     var starHtml="";
     for(var s=0;s<3;s++) starHtml+='<span class="'+(s<stars?"on":"")+'">★</span>';
     document.getElementById("winStars").innerHTML=starHtml;
@@ -2013,8 +2094,17 @@
   });
   document.querySelectorAll(".diff-tabs button").forEach(function(b){
     b.addEventListener("click",function(){
-      tabDiff=b.getAttribute("data-diff"); playSfx("click"); renderStageGrid();
+      tabDiff=b.getAttribute("data-diff"); playSfx("click");
+      saveProgress(tabDiff); renderStageGrid();
     });
+  });
+  /* another open copy cleared a stage: pick its progress up here too */
+  window.addEventListener("storage",function(e){
+    if(e.key!==SAVE_KEY) return;
+    var saved=readSaved();
+    if(!saved) return;
+    mergeProgress(progress,saved.progress);
+    renderStageGrid(); updateScoreUI();
   });
   document.getElementById("clearBtn").addEventListener("click",function(){
     if(finished||gameOver) return;
